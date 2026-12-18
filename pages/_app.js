@@ -1,8 +1,7 @@
 import AuthProvider from "@/components/Tools/SignInOut/AuthProvider";
 import { ZIndexProvider } from "@/components/Tools/ZIndexContext";
 import { Provider } from 'react-redux';
-import { PersistGate } from 'redux-persist/integration/react';
-import store, { persistor } from 'src/redux/store.js';
+import store from 'src/redux/store.js';
 import "/styles/styles.sass";
 import "/styles/system32/windows/index.sass";
 import "/styles/system32/desktop/crt.sass";
@@ -30,13 +29,11 @@ import "/styles/system32/windows/twitchwindow.sass";
 function MyApp({ Component, pageProps: { session, ...pageProps } }) {
   return (
     <Provider store={store}>
-      <PersistGate loading={null} persistor={persistor}>
-        <AuthProvider>
-          <ZIndexProvider>
-            <Component {...pageProps}/>
-          </ZIndexProvider>
-        </AuthProvider>
-      </PersistGate>
+      <AuthProvider>
+        <ZIndexProvider>
+          <Component {...pageProps} />
+        </ZIndexProvider>
+      </AuthProvider>
     </Provider>
   );
 }

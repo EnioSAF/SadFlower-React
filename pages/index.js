@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { getToken, getUser } from "@/components/Tools/SignInOut/strapitoken";
+import { useAuthContext } from "@/context/AuthContext";
 import fetchBlogs from "@/components/Tools/Blog/fetch-blogs";
 import Image from "next/image";
 import { Analytics } from "@vercel/analytics/react";
@@ -32,11 +32,10 @@ const PRIVACY_STORAGE_KEY = "sadflower-privacy-v1";
 const DEFAULT_PRIVACY_CONSENT = { analytics: false, externalMedia: false };
 
 function HomePage() {
-  const [user, setUser] = useState(null);
+  const { user } = useAuthContext();
   const [featuredBlogs, setFeaturedBlogs] = useState(null);
   const [blogs, setBlogs] = useState(null);
   const [isClient, setIsClient] = useState(false);
-  const [loginStatus, setLoginStatus] = useState(false);
   const [bootComplete, setBootComplete] = useState(false);
   const [privacyReady, setPrivacyReady] = useState(false);
   const [privacyConsent, setPrivacyConsent] = useState(null);
@@ -74,29 +73,18 @@ function HomePage() {
     setPrivacyConsent(normalizedConsent);
     setIsPrivacySettingsOpen(false);
   }, []);
-  useEffect(() => {
-    // Pour gérer si le user est connecté
-    var myUser = getUser();
-    setUser(myUser);
-  }, [loginStatus]);
-
   // Fonction pour fetch les articles de blog
   useEffect(() => {
     const fetchData = async () => {
       const [featuredBlogsData, blogsData] = await Promise.all([
-        await fetchBlogs("filters[IsFeatured][$eq]=true"),
-        await fetchBlogs("filters[IsFeatured][$eq]=false"),
+        await fetchBlogs({ featured: "true" }),
+        await fetchBlogs({ featured: "false" }),
       ]);
       setFeaturedBlogs(featuredBlogsData);
       setBlogs(blogsData);
     };
     fetchData();
   }, []);
-
-  // Fontcion pour update les données user
-  const updateUser = (updatedUser) => {
-    setUser(updatedUser);
-  };
 
   // Fonctions des fenetres
   const [isAboutPageOpen, setIsAboutPageOpen] = useState(false);
@@ -129,6 +117,14 @@ function HomePage() {
 
   // Fonction pour gérer le Tamagotchi
   const [isTamagotchiWidgetOpen, setIsTamagotchiWidgetOpen] = useState(false);
+
+  useEffect(() => {
+    if (!user) {
+      setIsUserInfoOpen(false);
+      setIsEditProfileOpen(false);
+      setIsTamagotchiWidgetOpen(false);
+    }
+  }, [user]);
   const openTamagotchiWidget = () => {
     setIsTamagotchiWidgetOpen(true);
   };
@@ -279,37 +275,30 @@ function HomePage() {
               {!user && isSignInOpen && !isSignUpOpen && (
                 <SignIn
                   switchToSignUp={openSignUp}
-                  setLoginStatus={setLoginStatus}
-                  loginStatus={loginStatus}
                   closeWindow={closeAllModals}
                 />
               )}
               {!user && isSignUpOpen && !isSignInOpen && (
                 <SignUp
                   switchToSignIn={openSignIn}
-                  setLoginStatus={setLoginStatus}
-                  loginStatus={loginStatus}
                   closeWindow={closeAllModals}
                 />
               )}
               {user && isUserInfoOpen && (
                 <UserInfo
                   user={user}
-                  setLoginStatus={setLoginStatus}
-                  loginStatus={loginStatus}
                   closeWindow={() => setIsUserInfoOpen(false)}
                   onEditProfileClick={openEditProfile}
                   setIsUserInfoOpen={setIsUserInfoOpen}
                   openTamagotchiWidget={openTamagotchiWidget}
                 />
               )}
-              {isEditProfileOpen && (
+              {user && isEditProfileOpen && (
                 <EditProfile
-                  updateUser={updateUser}
                   closeWindow={() => setIsEditProfileOpen(false)}
                 />
               )}
-              {isTamagotchiWidgetOpen && (
+              {user && isTamagotchiWidgetOpen && (
                 <TamagotchiWidget closeWindow={closeTamagotchiWidget} />
               )}
               {showUserList && (

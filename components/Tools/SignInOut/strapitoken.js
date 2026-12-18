@@ -1,58 +1,26 @@
-import { AUTH_TOKEN, USER } from "./constant";
+import { AUTH_TOKEN, USER } from "./constant.js";
 
-// Pour le User
+export function getToken() {
+  return typeof window === "undefined"
+    ? null
+    : window.localStorage.getItem(AUTH_TOKEN);
+}
 
-export const getToken = () => {
-  if (typeof window !== "undefined") {
-    return localStorage.getItem(AUTH_TOKEN);
+export function clearLegacyAccountData() {
+  if (typeof window === "undefined") return;
+
+  for (const key of [USER, "SADGOTCHU_ID", "sadGotchu", "lastUpdateTime", "persist:root"]) {
+    window.localStorage.removeItem(key);
   }
-  return null;
-};
+}
 
-export const setToken = (token) => {
-  if (token) {
-    localStorage.setItem(AUTH_TOKEN, token);
-  }
-};
+export function setToken(token) {
+  window.localStorage.setItem(AUTH_TOKEN, token);
+}
 
-export const getUser = () => {
-  return JSON.parse(localStorage.getItem(USER));
-};
+export function clearSession() {
+  if (typeof window === "undefined") return;
 
-export const setUser = (user) => {
-  localStorage.setItem(
-    USER,
-    JSON.stringify({
-      username: user.username,
-      email: user.email,
-      id: user.id,
-    }),
-  );
-};
-
-export const removeToken = () => {
-  localStorage.removeItem(AUTH_TOKEN);
-};
-
-export const removeUser = () => {
-  localStorage.removeItem(USER);
-};
-
-// Pour le SadGotchu
-
-export const getSadGotchuId = () => {
-  if (typeof window !== "undefined") {
-    return localStorage.getItem('SADGOTCHU_ID');
-  }
-  return null;
-};
-
-export const setSadGotchuId = (sadGotchuId) => {
-  if (sadGotchuId) {
-    localStorage.setItem('SADGOTCHU_ID', sadGotchuId);
-  }
-};
-
-export const removeSadGotchuId = () => {
-  localStorage.removeItem('SADGOTCHU_ID');
-};
+  window.localStorage.removeItem(AUTH_TOKEN);
+  clearLegacyAccountData();
+}

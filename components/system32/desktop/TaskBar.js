@@ -43,6 +43,7 @@ const TaskBar = ({
         <Image
           className='logo'
           src='/Icon/flower-start.ico'
+          unoptimized
           alt=''
           width={18}
           height={18}
@@ -65,7 +66,8 @@ const TaskBar = ({
           <div className='about'>
             <button className='taskbar-button' onClick={onAboutClick}>
               <Image
-                src='/Icon/Windows95/Sort by Category [Without duplicates]/Dialog icons/Question.ico'
+                src='/Icon/Windows95/Sort by Category %5BWithout duplicates%5D/Dialog icons/Question.ico'
+                unoptimized
                 alt='About'
                 width={32}
                 height={32}
@@ -77,7 +79,8 @@ const TaskBar = ({
           <div className='about'>
             <button className='taskbar-button' onClick={onPrivacyClick}>
               <Image
-                src='/Icon/Windows95/Sort by Category [Without duplicates]/Locks & Keys/Document Locked.ico'
+                src='/Icon/Windows95/Sort by Category %5BWithout duplicates%5D/Locks & Keys/Document Locked.ico'
+                unoptimized
                 alt='Privacy'
                 width={32}
                 height={32}
@@ -91,7 +94,8 @@ const TaskBar = ({
               <div className='auth-buttons'>
                 <button className='taskbar-button' onClick={onSignInClick}>
                   <Image
-                    src='/Icon/Windows95/Sort by Category [Without duplicates]/People/User program.ico'
+                    src='/Icon/Windows95/Sort by Category %5BWithout duplicates%5D/People/User program.ico'
+                    unoptimized
                     alt='SignIn'
                     width={32}
                     height={32}
@@ -106,7 +110,8 @@ const TaskBar = ({
               <div className='user-info'>
                 <button className='taskbar-button' onClick={onUserInfoClick}>
                   <Image
-                    src='/Icon/Windows95/Sort by Category [Without duplicates]/People/Agent.ico'
+                    src='/Icon/Windows95/Sort by Category %5BWithout duplicates%5D/People/Agent.ico'
+                    unoptimized
                     alt='UserInfo'
                     width={32}
                     height={32}
@@ -118,7 +123,8 @@ const TaskBar = ({
               <div className='user-list'>
                 <button className='taskbar-button' onClick={onUserListClick}>
                   <Image
-                    src='/Icon/Windows95/Sort by Category [Without duplicates]/People/People.ico' // Chemin de l'icône de la liste des utilisateurs
+                    src='/Icon/Windows95/Sort by Category %5BWithout duplicates%5D/People/People.ico'
+                    unoptimized
                     alt='UserList'
                     width={32}
                     height={32}

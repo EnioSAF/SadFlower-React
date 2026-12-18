@@ -1,12 +1,16 @@
+import { resolveStrapiApiRoot } from '../../../src/config.js';
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: { status: 405, code: 'METHOD_NOT_ALLOWED', message: 'POST required' } });
   }
 
-  const baseUrl = process.env.STRAPI_API_URL || process.env.NEXT_PUBLIC_STRAPI_API_URL || 'https://sadflower-server-3c85453c8087.herokuapp.com';
+  const apiRoot = resolveStrapiApiRoot(
+    process.env.STRAPI_API_URL || process.env.NEXT_PUBLIC_STRAPI_API_URL,
+  );
   try {
-    const response = await fetch(`${baseUrl.replace(/\/$/, '')}/api/my-work/requests`, {
+    const response = await fetch(`${apiRoot}/my-work/requests`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

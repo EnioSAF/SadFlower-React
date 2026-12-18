@@ -23,16 +23,19 @@ const normalizeBlog = (blog) => {
   };
 };
 
-const fetchBlogs = async (params) => {
-  const request = await fetch(
-    `/api/blogs?${params}`,
-  );
-  const response = await request.json();
+const fetchBlogs = async (params = {}) => {
+  try {
+    const request = await fetch(`/api/blogs?${new URLSearchParams(params)}`);
+    if (!request.ok) return { data: [], unavailable: true };
 
-  return {
-    ...response,
-    data: response.data?.map(normalizeBlog) || [],
-  };
+    const response = await request.json();
+    return {
+      ...response,
+      data: Array.isArray(response.data) ? response.data.map(normalizeBlog) : [],
+    };
+  } catch {
+    return { data: [], unavailable: true };
+  }
 };
 
 export default fetchBlogs;

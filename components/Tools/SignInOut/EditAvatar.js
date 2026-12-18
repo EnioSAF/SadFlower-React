@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import { PixelArtCard } from "react-pixelart-face-card";
-const EditAvatar = ({ initialAvatar, onSave }) => {
-  const [avatar, setAvatar] = useState(initialAvatar);
+import generateRandomAvatar from "./AvatarGenerator";
+
+const EditAvatar = ({ initialAvatar, onSave, disabled }) => {
+  const [avatar, setAvatar] = useState(() => ({ ...generateRandomAvatar(), ...initialAvatar }));
 
   // Listes des différents éléments de l'avatar
   const hairTypes = Array.from(
@@ -262,7 +264,7 @@ const EditAvatar = ({ initialAvatar, onSave }) => {
         </div>
       </div>
 
-      <button onClick={() => onSave(avatar)}>Save Avatar</button>
+      <button onClick={() => onSave(avatar)} disabled={disabled}>Save Avatar</button>
     </div>
   );
 };

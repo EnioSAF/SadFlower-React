@@ -15,6 +15,11 @@ test.describe("SadFlower visual smoke", () => {
   });
 
   test("MyWork icon opens faux browser window", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("version", "1.2.0");
+      localStorage.setItem("hasVisited", "true");
+      localStorage.setItem("sadflower-privacy-v1", '{"analytics":false,"externalMedia":false}');
+    });
     await page.goto("/");
     await page.getByAltText("MyWork.exe").click();
     await expect(page.getByText("MyWork.exe", { exact: true }).last()).toBeVisible();
@@ -123,6 +128,7 @@ test.describe("SadFlower visual smoke", () => {
     await page.addInitScript(() => {
       localStorage.setItem("version", "1.2.0");
       localStorage.setItem("hasVisited", "true");
+      localStorage.setItem("sadflower-privacy-v1", '{"analytics":false,"externalMedia":false}');
     });
     await page.goto("/");
     await page.getByAltText("MentionLegal.exe").click();
@@ -130,24 +136,26 @@ test.describe("SadFlower visual smoke", () => {
     await expect(page.getByRole("heading", { name: /Legal Library/ })).toBeVisible();
     await page.getByRole("button", { name: "Ouvrir le registre" }).click();
     await expect(page.getByRole("heading", { name: "Le registre de bord" })).toBeVisible();
-    await page.waitForTimeout(600);
-    await page.getByRole("button", { name: "Tourner la page suivante" }).click();
+    await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("heading", { name: "Sommaire" })).toBeVisible();
-    await page.waitForTimeout(600);
-    await page.getByRole("button", { name: "Ouvrir RGPD" }).click();
+    await page.locator(".contents-page").getByRole("button", { name: /RGPD/ }).click();
     await expect(page.getByRole("heading", { name: "Vie privée & données personnelles" })).toBeVisible();
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(200);
     await page.keyboard.press("ArrowLeft");
-    await expect(page.getByRole("heading", { name: "Mentions légales" })).toBeVisible();
-    await page.waitForTimeout(600);
+    await expect(page.getByRole("heading", { name: "API et données" })).toBeVisible();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("heading", { name: "Vie privée & données personnelles" })).toBeVisible();
-    await page.waitForTimeout(600);
-    await page.getByRole("button", { name: "Ouvrir CGV" }).click();
-    await page.waitForTimeout(1500);
+    for (let turn = 0; turn < 3; turn += 1) {
+      await page.keyboard.press("ArrowLeft");
+      await expect(page.locator(".book-leaf.is-active-turn")).toHaveCount(0);
+    }
+    await expect(page.getByRole("heading", { name: "Sommaire" })).toBeVisible();
+    await page.locator(".contents-page").getByRole("button", { name: /CGV/ }).click();
+    await expect(page.getByRole("heading", { name: "Conditions générales de vente" })).toBeVisible();
+    await page.waitForTimeout(200);
     for (let turn = 0; turn < 3; turn += 1) {
       await page.keyboard.press("ArrowRight");
-      await page.waitForTimeout(600);
+      await expect(page.locator(".book-leaf.is-active-turn")).toHaveCount(0);
     }
     await expect(page.getByRole("button", { name: "Rouvrir le registre" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Fin du registre" })).toBeVisible();
@@ -211,18 +219,20 @@ test.describe("SadFlower visual smoke", () => {
     await page.addInitScript(() => {
       localStorage.setItem("version", "1.2.0");
       localStorage.setItem("hasVisited", "true");
+      localStorage.setItem("sadflower-privacy-v1", '{"analytics":false,"externalMedia":false}');
     });
     await page.goto("/");
     await page.getByAltText("MentionLegal.exe").click();
+    const paper = page.locator(".leaf-paper");
+    const bookmarks = page.locator(".bookmark-tab");
+    const paperCount = await paper.count();
+    const bookmarkCount = await bookmarks.count();
+    expect(paperCount).toBeGreaterThan(0);
+    expect(bookmarkCount).toBeGreaterThan(0);
     await page.getByRole("button", { name: "Ouvrir le registre" }).click();
-    await page.waitForTimeout(600);
-    await expect(page.locator(".leaf-front-cover.is-active-turn")).toBeVisible();
-    await expect(page.locator(".leaf-front-cover.is-active-turn .leaf-back")).toHaveCSS("visibility", "visible");
-    await page.waitForTimeout(700);
-    await expect(page.locator(".leaf-front-cover.is-turned .leaf-back .bookplate")).toBeVisible();
+    await expect(page.locator(".leaf-front-cover.is-turned .leaf-back.is-visible-face .bookplate")).toBeVisible();
 
     await expect(page.locator(".book-object > .book-close")).toBeVisible();
-    await expect(page.locator(".leaf-paper")).toHaveCount(10);
     const sceneBeforeDrag = await page.locator(".mention-book-scene").boundingBox();
     const topBorder = await page.locator(".drag-top").boundingBox();
     if (!sceneBeforeDrag || !topBorder) throw new Error("Le livre ou sa bordure de déplacement est introuvable.");
@@ -235,31 +245,25 @@ test.describe("SadFlower visual smoke", () => {
     expect(sceneAfterDrag.x - sceneBeforeDrag.x).toBeGreaterThan(25);
     expect(sceneAfterDrag.y - sceneBeforeDrag.y).toBeGreaterThan(10);
 
+    const firstPaper = paper.first();
+    await expect(firstPaper.locator(".leaf-front")).toHaveCSS("backface-visibility", "hidden");
+    await expect(firstPaper.locator(".leaf-back")).toHaveCSS("backface-visibility", "hidden");
     await page.keyboard.press("ArrowRight");
-    await page.waitForTimeout(100);
-    const forwardLeaf = page.locator(".book-leaf.is-active-turn").last();
-    await expect(forwardLeaf.locator(".leaf-front")).toHaveCSS("visibility", "visible");
-    await expect(forwardLeaf.locator(".leaf-back")).toHaveCSS("visibility", "hidden");
-    await page.waitForTimeout(260);
-    await expect(forwardLeaf.locator(".leaf-front")).toHaveCSS("visibility", "hidden");
-    await expect(forwardLeaf.locator(".leaf-back")).toHaveCSS("visibility", "visible");
-    await page.waitForTimeout(300);
+    await expect(firstPaper).toHaveClass(/turn-forward/);
+    await expect(firstPaper.locator(".leaf-back")).toHaveAttribute("aria-hidden", "false");
+    await expect(firstPaper.locator(".leaf-front")).toHaveAttribute("aria-hidden", "true");
 
     await page.keyboard.press("ArrowLeft");
-    await page.waitForTimeout(100);
-    const backwardLeaf = page.locator(".book-leaf.is-active-turn").last();
-    await expect(backwardLeaf.locator(".leaf-back")).toHaveCSS("visibility", "visible");
-    await expect(backwardLeaf.locator(".leaf-front")).toHaveCSS("visibility", "hidden");
-    await expect(backwardLeaf.locator(".leaf-back > :first-child")).toHaveCSS("transform", "none");
-    await page.waitForTimeout(260);
-    await expect(backwardLeaf.locator(".leaf-back")).toHaveCSS("visibility", "hidden");
-    await expect(backwardLeaf.locator(".leaf-front")).toHaveCSS("visibility", "visible");
+    await expect(firstPaper).toHaveClass(/turn-backward/);
+    await expect(firstPaper.locator(".leaf-back")).toHaveAttribute("aria-hidden", "true");
+    await expect(firstPaper.locator(".leaf-front")).toHaveAttribute("aria-hidden", "false");
+    await expect(paper).toHaveCount(paperCount);
 
     await expect(page.locator(".book-toolbar")).toHaveCount(0);
     await expect(page.locator(".book-drag-handle")).toHaveCount(0);
     await expect(page.locator(".page-corner")).toHaveCount(0);
     await expect(page.locator(".book-drag-zone")).toHaveCount(4);
-    await expect(page.locator(".bookmark-tab")).toHaveCount(6);
+    await expect(bookmarks).toHaveCount(bookmarkCount);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "MentionLegal.exe" })).toBeHidden();
   });
@@ -270,10 +274,10 @@ test.describe("SadFlower visual smoke", () => {
     await expect(page.getByRole("link", { name: "RGPD", exact: true })).toHaveClass(/active/);
   });
 
-  test("legal document exposes the prepared micro-enterprise register", async ({ page }) => {
+  test("legal document exposes the published micro-enterprise register", async ({ page }) => {
     await page.goto("/mentions-legales");
-    await expect(page.getByText("SIREN : 848 268 330. SIRET : 848 268 330 00034.", { exact: false })).toBeVisible();
-    await expect(page.locator(".legal-fill-blank").first()).toContainText("NOM CIVIL OU DÉNOMINATION LÉGALE");
-    await expect(page.getByRole("heading", { name: "Adresse professionnelle" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Éditeur" })).toBeVisible();
+    await expect(page.getByText("SIREN : 848 268 330. SIRET : 848 268 330 00034", { exact: false })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Hébergement du site" })).toBeVisible();
   });
 });

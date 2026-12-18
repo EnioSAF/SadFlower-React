@@ -1,122 +1,51 @@
-import { API } from "components/Tools/SignInOut/constant.js"
+import { requestStrapi, StrapiRequestError } from "../../../Tools/SignInOut/accountApi.js";
+import { getToken } from "../../../Tools/SignInOut/strapitoken.js";
 
-const SADGOTCHU_ENDPOINT = `${API}/sad-gotchus`; // Endpoint de votre collection SadGotchu
+const ENDPOINT = "/sad-gotchus/me";
+const WRITABLE_FIELDS = [
+    "name", "age", "evolutionLine", "hunger", "happiness",
+    "timeAtHundredHunger", "timeAtZeroHappiness", "isSleeping",
+    "isFinalStage", "stage", "lastInteractionTime",
+];
+let pending = Promise.resolve();
 
-const getToken = () => localStorage.getItem('authToken'); // Assurez-vous que cela correspond à la manière dont vous stockez votre token
+function requestPet(token, options) {
+    // Let a closing window finish its save before a reopened window reads the pet.
+    const operation = pending.then(async () => {
+        if (!token || getToken() !== token) throw new StrapiRequestError(401);
+        const result = await requestStrapi(ENDPOINT, { ...options, token });
+        if (result?.data === null && options.method === "GET") return null;
 
-const headers = () => ({
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${getToken()}`,
-});
+        const pet = result?.data;
+        if (!pet?.id || !pet.attributes || Array.isArray(pet.attributes) || typeof pet.attributes !== "object") {
+            throw new Error("Réponse SadGotchu invalide.");
+        }
+        return pet;
+    });
+    pending = operation.catch(() => {});
+    return operation;
+}
+
+function writePet(method, token, values, keepalive) {
+    const data = Object.fromEntries(WRITABLE_FIELDS
+        .filter((field) => values[field] !== undefined)
+        .map((field) => [field, values[field]]));
+    return requestPet(token, { method, body: { data }, keepalive });
+}
 
 const SadGotchuService = {
-    // Récupérer le SadGotchu d'un utilisateur
-    fetchSadGotchu: async (userId) => {
-        try {
-            const response = await fetch(`${SADGOTCHU_ENDPOINT}?filters[users_permissions_user][id][$eq]=${userId}`, {
-                method: 'GET',
-                headers: headers(),
-            });
-            if (!response.ok) {
-                throw new Error("Erreur lors de la récupération du SadGotchu");
-            }
-            const data = await response.json();
-            return data.data[0]; // Supposant que l'utilisateur ne peut avoir qu'un seul SadGotchu
-        } catch (error) {
-            console.error("Erreur dans fetchSadGotchu:", error);
-            throw error;
-        }
+    fetchSadGotchu(token, signal) {
+        return requestPet(token, { method: "GET", signal });
     },
-
-    // Créer un nouveau SadGotchu pour un utilisateur
-    createSadGotchu: async (sadGotchuData) => {
-        try {
-            const response = await fetch(SADGOTCHU_ENDPOINT, {
-                method: 'POST',
-                headers: headers(),
-                body: JSON.stringify({ data: sadGotchuData }),
-            });
-            if (!response.ok) {
-                throw new Error("Erreur lors de la création du SadGotchu");
-            }
-            const data = await response.json();
-            return data;
-        } catch (error) {
-            console.error("Erreur dans createSadGotchu:", error);
-            throw error;
-        }
+    createSadGotchu(token, values) {
+        return writePet("POST", token, values);
     },
-
-    // Mettre à jour un SadGotchu existant
-    updateSadGotchu: async (sadGotchuId, sadGotchuData) => {
-        try {
-            const response = await fetch(`${SADGOTCHU_ENDPOINT}/${sadGotchuId}`, {
-                method: 'PUT',
-                headers: headers(),
-                body: JSON.stringify({ data: sadGotchuData }),
-            });
-            if (!response.ok) {
-                throw new Error("Erreur lors de la mise à jour du SadGotchu");
-            }
-            const data = await response.json();
-            return data;
-        } catch (error) {
-            console.error("Erreur dans updateSadGotchu:", error);
-            throw error;
-        }
+    updateSadGotchu(token, values, { keepalive } = {}) {
+        return writePet("PUT", token, values, keepalive);
     },
-
-    // Supprimer un SadGotchu existant
-    deleteSadGotchu: async (sadGotchuId) => {
-        try {
-            const response = await fetch(`${SADGOTCHU_ENDPOINT}/${sadGotchuId}`, {
-                method: 'DELETE',
-                headers: headers(),
-            });
-            if (!response.ok) {
-                throw new Error("Erreur lors de la suppression du SadGotchu");
-            }
-            return await response.json();
-        } catch (error) {
-            console.error("Erreur dans deleteSadGotchu:", error);
-            throw error;
-        }
+    deleteSadGotchu(token) {
+        return requestPet(token, { method: "DELETE" });
     },
-
-    updateLastInteractionTime: async (sadGotchuId, lastInteractionTime) => {
-        try {
-            const response = await fetch(`${SADGOTCHU_ENDPOINT}/${sadGotchuId}`, {
-                method: 'PUT',
-                headers: headers(),
-                body: JSON.stringify({ data: { lastInteractionTime } }),
-            });
-            if (!response.ok) {
-                throw new Error("Erreur lors de la mise à jour du temps de dernière interaction");
-            }
-            return await response.json();
-        } catch (error) {
-            console.error("Erreur dans updateLastInteractionTime:", error);
-            throw error;
-        }
-    },
-
-    fetchLastInteractionTime: async (sadGotchuId) => {
-        try {
-            const response = await fetch(`${SADGOTCHU_ENDPOINT}/${sadGotchuId}`, {
-                method: 'GET',
-                headers: headers(),
-            });
-            if (!response.ok) {
-                throw new Error("Erreur lors de la récupération du temps de dernière interaction");
-            }
-            const data = await response.json();
-            return data.data.attributes.lastInteractionTime;  // Assurez-vous que le chemin correspond à votre structure de réponse
-        } catch (error) {
-            console.error("Erreur lors de la récupération du temps de dernière interaction:", error);
-            throw error;
-        }
-    },
-
 };
 
 export default SadGotchuService;

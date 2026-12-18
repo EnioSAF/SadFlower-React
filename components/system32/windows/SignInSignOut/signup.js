@@ -1,19 +1,19 @@
-import React, { Fragment, useState } from "react";
+import React, { Fragment, useEffect, useRef, useState } from "react";
 import { Rnd } from "react-rnd";
 import { useZIndex } from "/components/Tools/ZIndexContext";
-import { API } from "/components/Tools/SignInOut/constant";
-import { setToken, setUser } from "/components/Tools/SignInOut/strapitoken";
-import generateRandomAvatar from "/components/Tools/SignInOut/AvatarGenerator";
+import { authenticate } from "@/components/Tools/SignInOut/accountApi";
+import { useAuthContext } from "@/context/AuthContext";
 
 import "98.css";
 const SignUp = ({
   closeWindow,
   switchToSignIn,
-  setLoginStatus,
-  loginStatus,
 }) => {
+  const { startSession } = useAuthContext();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const request = useRef(null);
+  useEffect(() => () => request.current?.abort(), []);
 
   // Pour gérer le Z-index
   const { bringToFront, zIndex: globalZIndex } = useZIndex();
@@ -26,36 +26,39 @@ const SignUp = ({
 
   const onFinish = async (event) => {
     event.preventDefault();
-    const formData = new FormData(event.target);
-    const values = Object.fromEntries(formData.entries());
-    const avatarInfo = generateRandomAvatar();
-    values.avatar = avatarInfo;
+    const formData = new FormData(event.currentTarget);
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
 
     setIsLoading(true);
+    setError("");
     try {
-      const response = await fetch(`${API}/auth/local/register`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(values),
+      const session = await authenticate({
+        username: formData.get("username"),
+        email: formData.get("email"),
+        password: formData.get("password"),
+      }, {
+        register: true,
+        signal: controller.signal,
       });
-
-      const data = await response.json();
-      if (data?.error) {
-        throw data?.error;
-      } else {
-        setToken(data.jwt);
-        setUser(data.user);
-        setLoginStatus(!loginStatus);
-        alert(`Bienvenu dans le SadFlower HUB ${data.user.username}!`);
-        window.location.reload();
+      if (controller.signal.aborted) return;
+      if (!session.token) {
+        alert("Confirme ton adresse e-mail pour pouvoir te connecter.");
+        switchToSignIn();
+        return;
       }
+      startSession(session);
+      alert(`Bienvenue dans le SadFlower HUB ${session.user.username} !`);
+      closeWindow();
     } catch (error) {
-      console.error(error);
-      setError(error?.message ?? "Something went wrong!");
+      if (!controller.signal.aborted) {
+        setError([400, 409].includes(error.status)
+          ? "Inscription refusée. Vérifie les informations saisies."
+          : "Inscription indisponible. Réessaie.");
+      }
     } finally {
-      setIsLoading(false);
+      if (!controller.signal.aborted) setIsLoading(false);
     }
   };
 

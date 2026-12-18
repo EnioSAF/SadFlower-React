@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Rnd } from "react-rnd";
 import { useZIndex } from "/components/Tools/ZIndexContext";
-import { API } from "/components/Tools/SignInOut/constant";
+import { requestStrapi } from "@/components/Tools/SignInOut/accountApi";
 
 import { PixelArtCard } from "react-pixelart-face-card";
 import { Tilt } from 'react-next-tilt';
@@ -10,43 +10,38 @@ import { sprites } from "@/components/system32/applications/SadGotchu/Tamagotchi
 import "98.css";
 const UserList = ({ closeWindow }) => {
   const [users, setUsers] = useState([]);
+  const [request, setRequest] = useState({ page: 1 });
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
-  // POur fetch le user et les SadGotchus
   useEffect(() => {
+    const controller = new AbortController();
+    const { page } = request;
     const fetchUsers = async () => {
+      setIsLoading(true);
+      setLoadError(false);
       try {
-        const response = await fetch(`${API}/users`);
-        if (!response.ok) throw new Error("Network response was not ok");
-        const users = await response.json();
-
-        const usersWithSadGotchu = await Promise.all(users.map(async (user) => {
-          try {
-            const sadGotchuResponse = await fetch(`${API}/sad-gotchus?filters[users_permissions_user][id][$eq]=${user.id}`);
-            if (!sadGotchuResponse.ok) throw new Error("Failed to fetch SadGotchu");
-            const sadGotchuResult = await sadGotchuResponse.json();
-
-            // Assurons-nous d'accéder correctement aux données
-            const sadGotchuData = sadGotchuResult.data && sadGotchuResult.data.length > 0 ? sadGotchuResult.data[0].attributes : null;
-
-            return {
-              ...user,
-              sadGotchu: sadGotchuData,
-              sprite: sadGotchuData ? sprites[sadGotchuData.stage] : 'default-image.png'
-            };
-          } catch (error) {
-            console.error(`Error fetching SadGotchu for user ${user.id}:`, error);
-            return { ...user, sadGotchu: null, sprite: 'default-image.png' };
-          }
-        }));
-
-        setUsers(usersWithSadGotchu);
+        const path = page === 1 ? "/community/users" : `/community/users?page=${page}`;
+        const result = await requestStrapi(path, { signal: controller.signal });
+        if (!Array.isArray(result?.data)) throw new Error("Réponse de la communauté invalide.");
+        if (controller.signal.aborted) return;
+        const profiles = result.data;
+        setUsers((current) => page === 1 ? profiles : [
+          ...current,
+          ...profiles.filter((profile) => !current.some(({ id }) => id === profile.id)),
+        ]);
+        setHasNextPage(result.meta?.pagination?.hasNextPage === true);
       } catch (error) {
-        console.error("Erreur lors de la récupération des utilisateurs:", error);
+        if (!controller.signal.aborted) setLoadError(true);
+      } finally {
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     };
 
     fetchUsers();
-  }, []);
+    return () => controller.abort();
+  }, [request]);
 
   // Pour les détails des SadGotchus
   const [selectedSadGotchu, setSelectedSadGotchu] = useState(null);
@@ -198,7 +193,7 @@ const UserList = ({ closeWindow }) => {
                   <div className='user-sadgotchu' onClick={() => showSadGotchuDetails(user.sadGotchu, user.id)}>
                     <div className='capsule-container'>
                       <img src='/SadGotchu/capsule.png' alt='Capsule' className='capsule-image' />
-                      <img src={sprites[user.sadGotchu.stage]} alt='SadGotchu' className='sadgotchu-sprite' style={getRandomAnimationStyle()} />
+                      <img src={Object.hasOwn(sprites, user.sadGotchu.stage) ? sprites[user.sadGotchu.stage] : sprites.oeuf} alt='SadGotchu' className='sadgotchu-sprite' style={getRandomAnimationStyle()} />
                     </div>
                     <div className='sadgotchu-name'>{user.sadGotchu.name}</div>
                   </div>
@@ -221,6 +216,16 @@ const UserList = ({ closeWindow }) => {
               </div>
             </Tilt>
           ))}
+          {isLoading && <p role="status">Chargement de la communauté…</p>}
+          {loadError && (
+            <div role="status">
+              <p>La liste des utilisateurs est indisponible.</p>
+              <button onClick={() => setRequest({ page: request.page })}>Réessayer</button>
+            </div>
+          )}
+          {!isLoading && !loadError && hasNextPage && (
+            <button onClick={() => setRequest({ page: request.page + 1 })}>Voir plus</button>
+          )}
         </div>
       </div>
       <div className='status-bar'>

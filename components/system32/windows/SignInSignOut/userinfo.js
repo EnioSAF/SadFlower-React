@@ -1,31 +1,17 @@
-import React, { useState, useEffect } from "react";
-import { persistor } from "src/redux/store.js"
+import React, { useState } from "react";
 import { Rnd } from "react-rnd";
 import { useZIndex } from "@/components/Tools/ZIndexContext";
-import {
-  setToken,
-  removeToken,
-  removeUser,
-  removeSadGotchuId
-} from "/components/Tools/SignInOut/strapitoken";
 import { useAuthContext } from "@/context/AuthContext";
 
 import { PixelArtCard } from "react-pixelart-face-card";
-import TamagotchiWidget from "../../applications/SadGotchu/Tamagotchi-Widget";
 
 import "98.css";
 const UserInfo = ({
   closeWindow,
-  setLoginStatus,
-  loginStatus,
   onEditProfileClick,
   openTamagotchiWidget,
 }) => {
-  const { user } = useAuthContext();
-  const [username, setUsername] = useState("Chargement...");
-  const [avatar, setAvatar] = useState(null);
-  const [showTamagotchi, setShowTamagotchi] = useState(false);
-  const [isComponentDying, setIsComponentDying] = useState(false);
+  const { user, token, endSession } = useAuthContext();
 
   // Pour gérer le Z-index
   const { bringToFront, zIndex: globalZIndex } = useZIndex();
@@ -36,24 +22,9 @@ const UserInfo = ({
     setZIndex(newZIndex); // Met à jour le Z-index local avec la nouvelle valeur
   };
 
-  useEffect(() => {
-    if (user) {
-      setUsername(user.username);
-      if (user.avatar) {
-        setAvatar(user.avatar);
-      } else {
-        setAvatar(null);
-      }
-    }
-  }, [user]);
-
-  const handleLogout = async () => {
-    removeToken();
-    removeUser();
-    removeSadGotchuId();
-    await persistor.purge();
-    setLoginStatus(!loginStatus);
-    window.location.reload();
+  const handleLogout = () => {
+    endSession(token);
+    closeWindow();
   };
 
   // Fonction pour vérifier la taille de l'écran
@@ -77,6 +48,8 @@ const UserInfo = ({
       return { x, y, width: windowWidth, height: windowHeight };
     }
   };
+
+  if (!user) return null;
 
   return (
     <Rnd
@@ -112,7 +85,7 @@ const UserInfo = ({
           <h2>USER</h2>
           <div className='userInfo'>
             <div className='avatar'>
-              {avatar ? (
+              {user.avatar ? (
                 <PixelArtCard
                   size={100}
                   color={user.avatar.baseColor}
@@ -156,7 +129,7 @@ const UserInfo = ({
               ) : null}
             </div>
             <div className='username'>
-              <p>{username}</p>
+              <p>{user.username}</p>
             </div>
           </div>
           <div className='buttons'>
@@ -177,7 +150,6 @@ const UserInfo = ({
         <p className='status-bar-field'>Slide 1</p>
         <p className='status-bar-field'>CPU Usage: 14%</p>
       </div>
-{showTamagotchi && <TamagotchiWidget closeWindow={() => setShowTamagotchi(false)} />}
     </Rnd>
   );
 };

@@ -1,25 +1,24 @@
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import Image from 'next/image';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
+import { useAuthContext } from '@/context/AuthContext';
+import { getToken } from '@/components/Tools/SignInOut/strapitoken';
 import SadGotchuService from '@/components/system32/applications/SadGotchu/SadGotchuService';
 import {
-    setName,
     incrementAge,
     setStage,
     adjustHunger,
     adjustHappiness,
     setTimeAtHundredHunger,
     setTimeAtZeroHappiness,
-    togglePoop,
+    setHasPoop,
     setIsSick,
     setIsSleeping,
-    setIsFinalStage,
     setEvolutionLine,
     adjustStateBasedOnTimeElapsed,
     resetSadGotchu,
     setSadGotchu
 } from 'src/redux/sadgotchuSlice.js';
-import { loadUserSadGotchu, updateSadGotchuAction, createSadGotchuAction, deleteSadGotchuAction } from 'src/redux/sadgotchuSlice.js';
 import { evolutionTree, determineNextStage } from './EvolutionTree';
 
 import styles from "styles/system32/applications/SadGotchu/tamagotchi.module.sass";
@@ -38,6 +37,8 @@ import styles from "styles/system32/applications/SadGotchu/tamagotchi.module.sas
 
 const TamagotchiCore = ({ currentMenu }) => {
     const dispatch = useDispatch();
+    const store = useStore();
+    const { token, endSession } = useAuthContext();
     const {
         id,
         name,
@@ -72,143 +73,86 @@ const TamagotchiCore = ({ currentMenu }) => {
         }
     };
 
-    // FONCTION de Load / Save Strapi
-    const [isLoading, setIsLoading] = useState(true); // Ajout d'un état pour le chargement
-    const [initialLoadComplete, setInitialLoadComplete] = useState(false);
-    const [dataLoaded, setDataLoaded] = useState(false);
+    const [isReady, setIsReady] = useState(false);
+    const [isMutating, setIsMutating] = useState(false);
+    const [error, setError] = useState('');
+    const [loadAttempt, setLoadAttempt] = useState(0);
+    const lifetime = useRef(null);
+    const loadedId = useRef(null);
+    const poopTimer = useRef(null);
 
-    // Pour initialiser le SadGotchu si aucuns en localstorage
     useEffect(() => {
-        const initializeSadGotchu = async () => {
-            setIsLoading(true);
-            const localSadGotchu = localStorage.getItem('sadGotchu');
-            let sadGotchuData;
-            if (localSadGotchu) {
-                sadGotchuData = JSON.parse(localSadGotchu);
-            } else {
-                const userStr = localStorage.getItem('user');
-                const user = JSON.parse(userStr);
-                sadGotchuData = await SadGotchuService.fetchSadGotchu(user.id);
-                if (!sadGotchuData) {
-                    sadGotchuData = await SadGotchuService.createSadGotchu(initialSadGotchuData(user.id));
-                }
-                localStorage.setItem('sadGotchu', JSON.stringify(sadGotchuData));
+        const controller = new AbortController();
+        lifetime.current = controller;
+        dispatch(resetSadGotchu());
+        setIsReady(false);
+        setError('');
+
+        const isCurrent = () => !controller.signal.aborted && getToken() === token;
+
+        function handleSessionError(error) {
+            if (isCurrent() && [401, 403].includes(error.status)) {
+                endSession(token);
+                return true;
             }
-            dispatch(setSadGotchu(sadGotchuData)); // Met à jour Redux store
-            setIsLoading(false);
-        };
-
-        initializeSadGotchu();
-    }, [dispatch]);
-
-    // Pour load
-    useEffect(() => {
-        setIsLoading(true);  // Indiquer que le chargement est en cours
-        async function fetchDataAndAdjustState() {
-            const userStr = localStorage.getItem('user');
-            if (userStr) {
-                const user = JSON.parse(userStr);
-                try {
-                    // Charger les données utilisateur et attendre la fin de cette opération
-                    var sadGotchuData = await loadUserSadGotchu({ userId: user.id, setDataLoaded: setDataLoaded });
-                    dispatch(sadGotchuData);
-                } catch (error) {
-                } finally {
-                    setIsLoading(false);
-                    // setDataLoaded(true);    // Fin du chargement
-                }
-            } else {
-                setIsLoading(false);  // Aucune donnée utilisateur, donc fin du chargement
-            }
+            return false;
         }
-        if (dataLoaded == false) {
-            fetchDataAndAdjustState();
-        }
-    }, [dispatch, id, dataLoaded]);
 
-    useEffect(() => {
-        const adjustState = async () => {
-            // Récupérer le temps de dernière interaction depuis Strapi
-            const lastInteractionTime = parseFloat(await SadGotchuService.fetchLastInteractionTime(id));
-            const currentTime = Date.now();
-            const timeElapsed = currentTime - new Date(lastInteractionTime).getTime();
-            // Ajuster l'état basé sur le temps écoulé
-            dispatch(adjustStateBasedOnTimeElapsed(timeElapsed));
-            // Mettre à jour le timestamp de la dernière interaction dans Strapi
-            await SadGotchuService.updateLastInteractionTime(id, currentTime);
-
-            setInitialLoadComplete(true);  // Signale que le chargement initial est complet
-        }
-        if (dataLoaded) {
-            adjustState();
-        }
-    }, [dispatch, id, dataLoaded]);
-
-
-    // Utilisation de useCallback pour définir handleSave
-    const handleSave = useCallback(async () => {
-        const currentSadGotchuState = {
-            name,
-            stage,
-            age,
-            evolutionLine,
-            hunger,
-            happiness,
-            hasPoop,
-            isSick,
-            isSleeping,
-            isFinalStage,
-            timeAtHundredHunger,
-            timeAtZeroHappiness,
-        };
-
-        if (id) {
+        async function initialize() {
             try {
-                // Mise à jour du SadGotchu dans la base de données
-                const updatedSadGotchuData = await updateSadGotchuAction({ id, changes: currentSadGotchuState });
-                dispatch(updatedSadGotchuData);
-                // Mise à jour du timestamp de la dernière interaction dans la base de données
-                const currentTime = new Date().getTime();
-                await SadGotchuService.updateLastInteractionTime(id, currentTime);
+                const pet = await SadGotchuService.fetchSadGotchu(token, controller.signal);
+                if (!isCurrent()) return;
+
+                if (pet) {
+                    dispatch(setSadGotchu(pet));
+                    loadedId.current = pet.id;
+                    const { lastInteractionTime } = store.getState().sadGotchu;
+                    if (lastInteractionTime > 0) {
+                        dispatch(adjustStateBasedOnTimeElapsed(Date.now() - lastInteractionTime));
+                    }
+                }
+                setIsReady(true);
             } catch (error) {
-                console.error("Erreur lors de la sauvegarde des changements de SadGotchu :", error);
+                if (isCurrent() && !handleSessionError(error)) {
+                    setError('Impossible de charger ton SadGotchu.');
+                }
             }
         }
-    }, [
-        dispatch,
-        id,
-        name,
-        stage,
-        age,
-        evolutionLine,
-        hunger,
-        happiness,
-        hasPoop,
-        isSick,
-        isSleeping,
-        isFinalStage,
-        timeAtHundredHunger,
-        timeAtZeroHappiness
-    ]);
 
-    // useEffect pour la sauvegarde automatique et à la fermeture du composant
-    useEffect(() => {
-        const saveInterval = setInterval(handleSave, 60000); // Sauvegarder toutes les minutes
+        async function save(keepalive = false) {
+            const pet = store.getState().sadGotchu;
+            if (!token || getToken() !== token || !loadedId.current || pet.id !== loadedId.current) return;
 
-        // Ajouter l'écouteur d'événement beforeunload pour sauvegarder avant de quitter la page
-        const handleBeforeUnload = async (event) => {
-            event.preventDefault();
-            event.returnValue = ''; // Chrome requiert returnValue à être défini
-            await handleSave();
-        };
-        window.addEventListener('beforeunload', handleBeforeUnload);
+            try {
+                await SadGotchuService.updateSadGotchu(token, {
+                    ...pet,
+                    lastInteractionTime: Date.now(),
+                }, { keepalive });
+            } catch (error) {
+                if (!isCurrent() || handleSessionError(error)) return;
+                if (error.status === 404) {
+                    loadedId.current = null;
+                    dispatch(resetSadGotchu());
+                } else {
+                    setError('Impossible de sauvegarder ton SadGotchu.');
+                }
+            }
+        }
 
+        initialize();
+        const interval = setInterval(save, 60000);
+        const handlePageHide = () => save(true);
+        window.addEventListener('pagehide', handlePageHide);
         return () => {
-            clearInterval(saveInterval); // Arrêter l'intervalle de sauvegarde
-            window.removeEventListener('beforeunload', handleBeforeUnload); // Retirer l'écouteur d'événement
-            handleSave(); // Sauvegarde finale lors du démontage du composant
+            controller.abort();
+            clearInterval(interval);
+            clearTimeout(poopTimer.current);
+            window.removeEventListener('pagehide', handlePageHide);
+            save(true);
+            loadedId.current = null;
+            dispatch(resetSadGotchu());
         };
-    }, [handleSave]);
+    }, [dispatch, endSession, loadAttempt, store, token]);
 
     // FONCTION d'interval / Check-Intéractions / Passage du temps
 
@@ -223,9 +167,6 @@ const TamagotchiCore = ({ currentMenu }) => {
                 if (evolutionResult) {
                     dispatch(setStage(evolutionResult.type)); // Dispatch l'action pour changer le stage
                     dispatch(setEvolutionLine(evolutionResult.evolutionLine)); // Dispatch l'action pour changer la ligne d'évolution
-                    if (evolutionResult.type === 'ange' || evolutionResult.type === 'demon') {
-                        dispatch(setIsFinalStage(true)); // Dispatch l'action pour marquer le stage final
-                    }
                 }
             }
         }, 86400000); // 24 heures en millisecondes pour simuler le passage d'un "jour" dans le jeu
@@ -262,103 +203,106 @@ const TamagotchiCore = ({ currentMenu }) => {
             if ((timeAtHundredHunger && currentTime - timeAtHundredHunger >= 12 * 3600000) ||
                 (timeAtZeroHappiness && currentTime - timeAtZeroHappiness >= 12 * 3600000)) {
                 dispatch(setStage('demon')); // Marquez comme mort
-                dispatch(setIsFinalStage(true));
                 dispatch(setTimeAtHundredHunger(0));
                 dispatch(setTimeAtZeroHappiness(0));
             }
 
-        }, evolutionTree[stage]?.needsUpdate.updateInterval);
+        }, evolutionTree[stage]?.needsUpdate?.updateInterval ?? 60000);
 
         return () => clearInterval(needsUpdateInterval);
     }, [dispatch, stage, hunger, happiness, timeAtHundredHunger, timeAtZeroHappiness, isSleeping, isFinalStage]);
 
-    // Pour nommer l'oeuf
-    const showNameForm = useMemo(() => {
-        return !isLoading && (!name && stage === 'oeuf');
-    }, [isLoading, name, stage]);
     const [newName, setNewName] = useState('');
+    const showNameForm = isReady && !name && stage === 'oeuf';
 
-    const handleNameSubmit = async (e) => {
-        e.preventDefault();
-        if (newName.trim()) {
-            const userStr = localStorage.getItem('user');
-            let userId;
-            if (userStr) {
-                const user = JSON.parse(userStr);
-                userId = user.id;
+    function handleActionError(error, message) {
+        if ([401, 403].includes(error.status)) endSession(token);
+        else setError(message);
+    }
+
+    async function handleNameSubmit(event) {
+        event.preventDefault();
+        const trimmedName = newName.trim();
+        if (!trimmedName || isMutating || getToken() !== token) return;
+
+        const controller = lifetime.current;
+        const isCurrent = () => !controller.signal.aborted && getToken() === token;
+        setIsMutating(true);
+        setError('');
+        try {
+            let pet;
+            if (id) {
+                pet = await SadGotchuService.updateSadGotchu(token, { name: trimmedName });
+            } else {
+                try {
+                    pet = await SadGotchuService.createSadGotchu(token, {
+                        ...store.getState().sadGotchu,
+                        name: trimmedName,
+                        lastInteractionTime: Date.now(),
+                    });
+                } catch (error) {
+                    if (error.status !== 409) throw error;
+                    pet = await SadGotchuService.fetchSadGotchu(token, controller.signal);
+                    if (!pet) throw error;
+                }
             }
+            if (!isCurrent()) return;
+            dispatch(setSadGotchu(pet));
+            loadedId.current = pet.id;
+            setNewName('');
+        } catch (error) {
+            if (isCurrent()) handleActionError(error, 'Impossible de nommer ton SadGotchu.');
+        } finally {
+            if (isCurrent()) setIsMutating(false);
+        }
+    }
 
-            if (!userId) {
-                console.error('UserID est introuvable. Assurez-vous que l’utilisateur est connecté.');
+    async function resetPet() {
+        if (isMutating || getToken() !== token || !window.confirm('Es-tu sûr de vouloir réinitialiser ton SadGotchu ?')) return;
+
+        const controller = lifetime.current;
+        const isCurrent = () => !controller.signal.aborted && getToken() === token;
+        const previousId = loadedId.current;
+        loadedId.current = null;
+        setIsMutating(true);
+        setError('');
+        try {
+            await SadGotchuService.deleteSadGotchu(token);
+        } catch (error) {
+            if (error.status !== 404) {
+                if (isCurrent()) {
+                    loadedId.current = previousId;
+                    handleActionError(error, 'Impossible de réinitialiser ton SadGotchu.');
+                }
                 return;
             }
-
-            // Tentative de charger un SadGotchu existant
-            try {
-                let sadGotchu = await SadGotchuService.fetchSadGotchu(userId);
-
-                if (!sadGotchu) {
-                    // Aucun SadGotchu existant, donc en créer un nouveau
-                    const initialSadGotchuData = {
-                        name: newName,
-                        stage: 'oeuf',
-                        age: 0,
-                        evolutionLine: null,
-                        hasPoop: false,
-                        isSick: false,
-                        hunger: 50,
-                        happiness: 50,
-                        timeAtHundredHunger: 0,
-                        timeAtZeroHappiness: 0,
-                        isSleeping: false,
-                        isFinalStage: false,
-                        users_permissions_user: userId,
-                    };
-
-                    sadGotchu = await SadGotchuService.createSadGotchu(initialSadGotchuData);
-                } else {
-                    // SadGotchu existant, mise à jour du nom uniquement
-                    sadGotchu = await SadGotchuService.updateSadGotchu(sadGotchu.id, { ...sadGotchu, name: newName });
-                }
-
-                // Mettre à jour le store Redux avec le SadGotchu chargé ou créé
-                dispatch(setSadGotchu(sadGotchu));
-                setShowNameForm(false);
-            } catch (error) {
-                console.error('Erreur lors de la gestion du SadGotchu:', error);
-            }
+        } finally {
+            if (isCurrent()) setIsMutating(false);
         }
-    };
+        if (isCurrent()) {
+            clearTimeout(poopTimer.current);
+            dispatch(resetSadGotchu());
+            setNewName('');
+        }
+    }
 
-    // Fonction pour récupérer l'heure exacte de la dernière intéraction
-    useEffect(() => {
-        // Fonction exécutée lorsque le composant se démonte
-        return () => {
-            const currentTime = Date.now();
-            localStorage.setItem('lastUpdateTime', currentTime.toString());
-        };
-    }, []);
-
-    // FONCTIONS d'interaction
     const feed = () => {
         if (isSleeping || isFinalStage) return;
         dispatch(adjustHunger(-30));
-        updateInteractionTime();
-        const [min, max] = evolutionTree[stage].poopFrequency;
-        setTimeout(() => dispatch(togglePoop(true)), Math.random() * (max - min) + min);
+        const frequency = evolutionTree[stage]?.poopFrequency;
+        if (frequency && !poopTimer.current) {
+            const [min, max] = frequency;
+            poopTimer.current = setTimeout(() => {
+                poopTimer.current = null;
+                dispatch(setHasPoop(true));
+            }, Math.random() * (max - min) + min);
+        }
     };
 
     const play = () => {
         if (isSleeping || isFinalStage) return;
         dispatch(adjustHappiness(30));
-        updateInteractionTime();
     };
-
-    const updateInteractionTime = async () => {
-        const currentTime = Date.now();
-        await SadGotchuService.updateLastInteractionTime(id, currentTime);
-    };
-    // Ajoute d'autres fonctions
 
     // Pour les maladies et le caca
     useEffect(() => {
@@ -417,7 +361,7 @@ const TamagotchiCore = ({ currentMenu }) => {
 // Mettre à jour l'état de sommeil en fonction du stade et de l'heure
 useEffect(() => {
     const updateSleepStatus = () => {
-        if (dataLoaded) {  // Ne met à jour que si les données sont complètement chargées
+        if (isReady && id) {
             const sleeping = checkIfSleeping(stage);
             dispatch(setIsSleeping(sleeping));
         }
@@ -427,7 +371,7 @@ useEffect(() => {
     const interval = setInterval(updateSleepStatus, 60000); // Et ensuite toutes les minutes
 
     return () => clearInterval(interval); // Nettoyage à la désinscription
-}, [dispatch, stage, dataLoaded]);  // Ajout de dataLoaded aux dépendances
+}, [dispatch, stage, isReady, id]);
 
     // Désactivation des boutons et ajustement des sprites si endormi
     const getSprite = () => {
@@ -514,20 +458,11 @@ useEffect(() => {
                         <button className={styles.menuButtons} onClick={play}>Jouer</button>
                     </div>
                     <div className={styles.menuButtonsGroup}>
-                        <button className={styles.menuButtons} onClick={() => dispatch(togglePoop(false))} disabled={!hasPoop || isFinalStage}>Nettoyer</button>
+                        <button className={styles.menuButtons} onClick={() => dispatch(setHasPoop(false))} disabled={!hasPoop || isFinalStage}>Nettoyer</button>
                         <button className={styles.menuButtons} onClick={() => dispatch(setIsSick(false))} disabled={!isSick || isFinalStage}>Soigner</button>
                     </div>
                     <div className={styles.menuButtonsReset}>
-                        <button className={styles.menuButtonsReset} onClick={async () => {
-                            if (window.confirm("Es-tu sûr de vouloir réinitialiser ton SadGotchu ?")) {
-                                if (id) {
-                                    await dispatch(deleteSadGotchuAction(id));
-                                    localStorage.removeItem('persist:root');
-                                    localStorage.removeItem('sadGotchu');
-                                    window.location.reload();
-                                }
-                            }
-                        }}>Réinitialiser</button>
+                        <button className={styles.menuButtonsReset} onClick={resetPet} disabled={!id || isMutating}>Réinitialiser</button>
                     </div>
                 </div>
             )}

@@ -34,8 +34,8 @@ const ArticleExe = ({ onClose }) => {
   useEffect(() => {
     const fetchData = async () => {
       const [featuredBlogsResponse, blogsResponse] = await Promise.all([
-        fetchBlogs("filters[IsFeatured][$eq]=true"),
-        fetchBlogs("filters[IsFeatured][$eq]=false"),
+        fetchBlogs({ featured: "true" }),
+        fetchBlogs({ featured: "false" }),
       ]);
       const featuredBlogsData = featuredBlogsResponse.data || [];
       const blogsData = blogsResponse.data || [];
@@ -157,6 +157,9 @@ const ArticleExe = ({ onClose }) => {
         </div>
 
         <div className="window-body">
+          {(featuredBlogs?.unavailable || blogs?.unavailable) && (
+            <p role="status">Une partie des articles est temporairement indisponible.</p>
+          )}
           {/* La Crème */}
           <div className="upper-section">
             <div className="titre-sectionsarticles">

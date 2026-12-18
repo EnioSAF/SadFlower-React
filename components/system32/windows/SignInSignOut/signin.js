@@ -1,19 +1,19 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Rnd } from "react-rnd";
 import { useZIndex } from "@/components/Tools/ZIndexContext";
 import { useAuthContext } from "/context/AuthContext";
-import { API } from "/components/Tools/SignInOut/constant";
-import { setToken, setUser, setSadGotchuId } from "components/Tools/SignInOut/strapitoken";
+import { authenticate } from "@/components/Tools/SignInOut/accountApi";
 
 import "98.css";
 const SignIn = ({
   closeWindow,
   switchToSignUp,
-  setLoginStatus,
-  loginStatus,
 }) => {
+  const { startSession } = useAuthContext();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const request = useRef(null);
+  useEffect(() => () => request.current?.abort(), []);
 
   // Pour gérer le Z-index
   const { bringToFront, zIndex: globalZIndex } = useZIndex();
@@ -27,38 +27,31 @@ const SignIn = ({
   //Pour le login
   const onFinish = async (event) => {
     event.preventDefault();
-    const formData = new FormData(event.target);
-    const email = formData.get("email");
-    const password = formData.get("password");
+    const formData = new FormData(event.currentTarget);
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
 
     setIsLoading(true);
+    setError("");
     try {
-      const value = { identifier: email, password: password };
-      const response = await fetch(`${API}/auth/local?populate=deep`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(value),
+      const session = await authenticate({
+        identifier: formData.get("email"),
+        password: formData.get("password"),
+      }, {
+        signal: controller.signal,
       });
-
-      const data = await response.json();
-      if (data?.error) {
-        throw data?.error;
-      } else {
-        setToken(data.jwt); // Stocke le JWT dans localStorage ou un endroit similaire
-        setUser(data.user); // Met à jour l'état de l'utilisateur dans le contexte
-        console.log(data);
-        if (data.user.sadGotchuId) {
-          console.log("SadGotchu ID:", data.user.sadGotchuId);
-          setSadGotchuId(data.user.sadGotchuId); // Sauvegarde l'ID du SadGotchu
-        }
-        setLoginStatus(!loginStatus);
-        window.location.reload();
-      }
+      if (controller.signal.aborted) return;
+      startSession(session);
+      closeWindow();
     } catch (error) {
-      console.error(error);
-      setError(error?.message ?? "Something went wrong!");
+      if (!controller.signal.aborted) {
+        setError([400, 401, 403].includes(error.status)
+          ? "Vérifie ton adresse e-mail et ton mot de passe."
+          : "Connexion indisponible. Réessaie.");
+      }
     } finally {
-      setIsLoading(false);
+      if (!controller.signal.aborted) setIsLoading(false);
     }
   };
 
